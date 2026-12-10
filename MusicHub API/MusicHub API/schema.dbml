@@ -1,0 +1,53 @@
+// Music Library — database schema
+// Paste this file's content into https://dbdiagram.io to see the diagram
+
+Table artists {
+  id integer [primary key, increment]
+  name varchar [not null]
+  genre varchar
+  country varchar
+}
+
+Table albums {
+  id integer [primary key, increment]
+  title varchar [not null]
+  release_year integer
+  rating decimal(3,1) [note: '1.0 to 10.0']
+  artist_id integer [not null, ref: > artists.id]
+}
+
+Table tracks {
+  id integer [primary key, increment]
+  title varchar [not null]
+  duration_seconds integer [not null]
+  track_number integer
+  album_id integer [not null, ref: > albums.id]
+}
+
+Table users {
+  id integer [primary key, increment]
+  email varchar [not null, unique]
+  password varchar [not null, note: 'bcrypt hash, never plain text']
+  role varchar [not null, default: 'user', note: "'user' (read only) or 'admin' (full access)"]
+  created_at timestamp [default: `now()`]
+}
+
+Table user_albums {
+  id integer [primary key, increment]
+  user_id integer [not null, ref: > users.id]
+  album_id integer [not null, ref: > albums.id]
+  rating decimal(3,1) [note: 'personal rating of the user, 1.0 to 10.0']
+  added_at timestamp [default: `now()`]
+
+  indexes {
+    (user_id, album_id) [unique, note: 'an album can be added only once per user']
+  }
+}
+
+// Relationships:
+// 1 artist  -> many albums  (artists.id -> albums.artist_id)
+// 1 album   -> many tracks  (albums.id  -> tracks.album_id)
+// users <-> albums is MANY-TO-MANY, implemented by the junction table user_albums:
+//   1 user  -> many user_albums (users.id  -> user_albums.user_id)
+//   1 album -> many user_albums (albums.id -> user_albums.album_id)
+// The catalog (artists, albums, tracks) is shared; each user builds a personal collection with own ratings.

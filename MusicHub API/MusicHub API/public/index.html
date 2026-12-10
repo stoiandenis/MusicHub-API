@@ -1,0 +1,545 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Music Library</title>
+<style>
+  :root {
+    --bg: #f5f5f7; --card: #ffffff; --text: #1d1d1f; --muted: #6e6e73;
+    --border: #e0e0e5; --accent: #5b4bdb; --accent-text: #ffffff;
+    --danger: #d93a3a; --badge: #efeafd; --badge-text: #4a3bc4;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #141416; --card: #1f1f23; --text: #f2f2f4; --muted: #9b9ba3;
+      --border: #333339; --accent: #8b7dff; --accent-text: #11111a;
+      --danger: #ff6b6b; --badge: #2b2745; --badge-text: #b9b0ff;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+         background: var(--bg); color: var(--text); line-height: 1.5; }
+  header { display: flex; flex-wrap: wrap; gap: 12px; align-items: center;
+           padding: 14px 24px; background: var(--card); border-bottom: 1px solid var(--border); }
+  header h1 { margin: 0; font-size: 20px; cursor: pointer; }
+  header .spacer { flex: 1; }
+  header input { padding: 8px 12px; border: 1px solid var(--border); border-radius: 8px;
+                 background: var(--bg); color: var(--text); min-width: 220px; font-size: 14px; }
+  header a { color: var(--accent); text-decoration: none; font-size: 14px; }
+  main { max-width: 960px; margin: 0 auto; padding: 20px 24px 60px; }
+  .crumbs { font-size: 14px; color: var(--muted); margin-bottom: 14px; }
+  .crumbs a { color: var(--accent); cursor: pointer; text-decoration: none; }
+  .crumbs a:hover { text-decoration: underline; }
+  .bar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 16px; }
+  .bar h2 { margin: 0; font-size: 22px; flex: 1; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 14px; }
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 16px; }
+  .card h3 { margin: 0 0 4px; font-size: 17px; }
+  .meta { color: var(--muted); font-size: 13px; margin-bottom: 10px; }
+  .actions { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 10px; }
+  .btn { padding: 6px 12px; border-radius: 8px; border: 1px solid var(--border);
+         background: transparent; color: var(--text); cursor: pointer; font-size: 13px; }
+  .btn:hover { border-color: var(--accent); }
+  .btn.primary { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
+  .btn.danger { color: var(--danger); }
+  .badge { display: inline-block; padding: 2px 9px; border-radius: 99px; font-size: 12px;
+           background: var(--badge); color: var(--badge-text); margin-right: 6px; }
+  .stats { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 16px; }
+  .stat { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 10px 16px; }
+  .stat b { display: block; font-size: 20px; }
+  .stat span { font-size: 12px; color: var(--muted); }
+  table { width: 100%; border-collapse: collapse; background: var(--card);
+          border: 1px solid var(--border); border-radius: 12px; overflow: hidden; }
+  th, td { text-align: left; padding: 10px 14px; border-bottom: 1px solid var(--border); font-size: 14px; }
+  th { color: var(--muted); font-weight: 500; font-size: 12px; text-transform: uppercase; }
+  tr:last-child td { border-bottom: none; }
+  .empty { text-align: center; color: var(--muted); padding: 40px 0; }
+  .section-title { margin: 22px 0 10px; font-size: 15px; color: var(--muted); }
+  .list-item { background: var(--card); border: 1px solid var(--border); border-radius: 10px;
+               padding: 10px 14px; margin-bottom: 8px; display: flex; gap: 10px; align-items: center; }
+  .list-item .grow { flex: 1; }
+  dialog { border: 1px solid var(--border); border-radius: 14px; padding: 22px; background: var(--card);
+           color: var(--text); width: min(420px, 92vw); }
+  dialog::backdrop { background: rgba(0,0,0,.45); }
+  dialog h3 { margin: 0 0 14px; }
+  label { display: block; font-size: 13px; color: var(--muted); margin: 10px 0 4px; }
+  dialog input { width: 100%; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px;
+                 background: var(--bg); color: var(--text); font-size: 14px; }
+  .form-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 18px; }
+  #auth-box { display: flex; gap: 6px; align-items: center; }
+  #toast { position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%); padding: 10px 18px;
+           border-radius: 10px; background: var(--text); color: var(--bg); font-size: 14px;
+           opacity: 0; pointer-events: none; transition: opacity .2s; max-width: 90vw; }
+  #toast.show { opacity: 1; }
+  #toast.error { background: var(--danger); color: #fff; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1 data-act="home">🎵 Music Library</h1>
+  <span class="spacer"></span>
+  <span id="auth-box"></span>
+  <button class="btn" data-act="collection">♥ My collection</button>
+  <button class="btn" data-act="top">★ Top rated</button>
+  <input id="search" type="search" placeholder="Search artists, albums, tracks… (Enter)">
+  <a href="/api/docs" target="_blank">Swagger API ↗</a>
+</header>
+
+<main>
+  <div class="crumbs" id="crumbs"></div>
+  <div id="app"></div>
+</main>
+
+<dialog id="modal">
+  <form id="modal-form" method="dialog">
+    <h3 id="modal-title"></h3>
+    <div id="modal-fields"></div>
+    <div class="form-actions">
+      <button type="button" class="btn" id="modal-cancel">Cancel</button>
+      <button type="submit" class="btn primary">Save</button>
+    </div>
+  </form>
+</dialog>
+<div id="toast"></div>
+
+<script>
+// ---------- helpers ----------
+const app = document.getElementById('app');
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g,
+  (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+// Toate cererile catre backend trec prin aceasta functie
+let token = null;
+try { token = localStorage.getItem('token'); } catch (e) { /* storage indisponibil */ }
+
+async function api(path, method = 'GET', body) {
+  const headers = {};
+  if (body) headers['Content-Type'] = 'application/json';
+  if (token) headers['Authorization'] = 'Bearer ' + token;   // JWT-ul merge in fiecare cerere
+  const res = await fetch(path, {
+    method,
+    headers,
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  const text = await res.text();
+  let data = null;
+  try { data = text ? JSON.parse(text) : null; } catch (e) { /* raspuns fara JSON */ }
+  if (!res.ok) {
+    if (res.status === 401 && token && !path.startsWith('/auth/')) {
+      setToken(null);
+      throw new Error('Session expired. Please log in again.');
+    }
+    if (res.status === 403) throw new Error('Admin access required.');
+    const m = data && data.message;
+    throw new Error(Array.isArray(m) ? m.join(', ') : (m || 'Error ' + res.status));
+  }
+  return data;
+}
+
+let toastTimer;
+function toast(msg, isError) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.className = 'show' + (isError ? ' error' : '');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => (t.className = ''), 3200);
+}
+
+const fmtDuration = (s) => Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
+function parseDuration(v) {
+  v = String(v).trim();
+  if (v.includes(':')) {
+    const [m, s] = v.split(':').map(Number);
+    return m * 60 + (s || 0);
+  }
+  return Number(v);
+}
+
+// Obiectele afisate sunt pastrate aici ca sa le putem edita fara alt request
+const items = { artist: {}, album: {}, track: {}, collection: {} };
+const remember = (kind, list) => list.forEach((x) => (items[kind][x.id] = x));
+
+function crumbs(parts) {
+  document.getElementById('crumbs').innerHTML = parts
+    .map((p) => (p.act ? `<a data-act="${p.act}" data-id="${p.id ?? ''}">${esc(p.label)}</a>` : esc(p.label)))
+    .join(' › ');
+}
+
+// ---------- authentication ----------
+function setToken(t) {
+  token = t;
+  try { t ? localStorage.setItem('token', t) : localStorage.removeItem('token'); } catch (e) { /* ignore */ }
+  renderAuth();
+}
+
+// Citeste datele (email, rol, expirare) din payload-ul JWT
+function session() {
+  if (!token) return null;
+  try {
+    const payload = JSON.parse(atob(token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')));
+    if (payload.exp && payload.exp * 1000 < Date.now()) return null;
+    return payload;
+  } catch (e) {
+    return null;
+  }
+}
+
+function renderAuth() {
+  const s = session();
+  document.body.classList.toggle('admin', !!s && s.role === 'admin');
+  document.getElementById('auth-box').innerHTML = s
+    ? `<span class="badge">${esc(s.email)} · ${esc(s.role)}</span><button class="btn" data-act="logout">Logout</button>`
+    : '<button class="btn" data-act="login">Login</button><button class="btn" data-act="register">Register</button>';
+}
+
+const credentialFields = [
+  { name: 'email', label: 'Email', type: 'email', required: true },
+  { name: 'password', label: 'Password (min. 6 characters)', type: 'password', required: true },
+];
+
+function loginForm() {
+  openForm('Login', credentialFields, async (raw) => {
+    const r = await api('/auth/login', 'POST', raw);
+    setToken(r.accessToken);
+    toast('Logged in as ' + r.user.email);
+    showArtists();
+  });
+}
+
+function registerForm() {
+  openForm('Register', credentialFields, async (raw) => {
+    await api('/auth/register', 'POST', raw);
+    const r = await api('/auth/login', 'POST', raw);   // dupa inregistrare te logam automat
+    setToken(r.accessToken);
+    toast('Account created. You can read everything; only admins can edit.');
+    showArtists();
+  });
+}
+
+// ---------- modal form ----------
+const modal = document.getElementById('modal');
+let currentSubmit = null;
+
+function openForm(title, fields, onSubmit) {
+  document.getElementById('modal-title').textContent = title;
+  document.getElementById('modal-fields').innerHTML = fields.map((f) => `
+    <label for="f-${f.name}">${esc(f.label)}</label>
+    <input id="f-${f.name}" name="${f.name}" type="${f.type || 'text'}"
+      value="${esc(f.value ?? '')}" ${f.required ? 'required' : ''}
+      ${f.step ? `step="${f.step}"` : ''} ${f.min != null ? `min="${f.min}"` : ''}
+      ${f.max != null ? `max="${f.max}"` : ''} ${f.placeholder ? `placeholder="${esc(f.placeholder)}"` : ''}>
+  `).join('');
+  currentSubmit = onSubmit;
+  modal.showModal();
+}
+document.getElementById('modal-cancel').onclick = () => modal.close();
+document.getElementById('modal-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const raw = Object.fromEntries(new FormData(e.target).entries());
+  try {
+    await currentSubmit(raw);
+    modal.close();
+  } catch (err) {
+    toast(err.message, true);
+  }
+});
+
+// Elimina campurile goale si converteste numerele
+function clean(raw, numberFields = []) {
+  const out = {};
+  for (const [k, v] of Object.entries(raw)) {
+    if (v === '') continue;
+    out[k] = numberFields.includes(k) ? Number(v) : v;
+  }
+  return out;
+}
+
+// ---------- views ----------
+const head = (title, buttons = '') =>
+  `<div class="bar"><h2>${esc(title)}</h2>${buttons}</div>`;
+
+async function showArtists() {
+  crumbs([{ label: 'Artists' }]);
+  const artists = await api('/artists');
+  remember('artist', artists);
+  app.innerHTML = head('Artists', '<button class="btn primary" data-act="add-artist">+ Add artist</button>') +
+    (artists.length ? `<div class="grid">${artists.map((a) => `
+      <div class="card">
+        <h3>${esc(a.name)}</h3>
+        <div class="meta">${esc([a.genre, a.country].filter(Boolean).join(' · ') || '—')}</div>
+        <span class="badge">${(a.albums || []).length} album(s)</span>
+        <div class="actions">
+          <button class="btn primary" data-act="open-artist" data-id="${a.id}">Open</button>
+          <button class="btn" data-act="edit-artist" data-id="${a.id}">Edit</button>
+          <button class="btn danger" data-act="del-artist" data-id="${a.id}">Delete</button>
+        </div>
+      </div>`).join('')}</div>`
+    : '<div class="empty">No artists yet. Click “+ Add artist” to create the first one.</div>');
+}
+
+async function showAlbums(artistId) {
+  const [artist, albums, stats] = await Promise.all([
+    api(`/artists/${artistId}`),
+    api(`/artists/${artistId}/albums`),     // ruta imbricata
+    api(`/artists/${artistId}/stats`),      // agregare
+  ]);
+  items.artist[artist.id] = artist;
+  remember('album', albums);
+  crumbs([{ label: 'Artists', act: 'home' }, { label: artist.name }]);
+  const avg = stats.averageAlbumRating != null ? Number(stats.averageAlbumRating).toFixed(1) : '—';
+  app.innerHTML = head(artist.name, `<button class="btn primary" data-act="add-album" data-id="${artist.id}">+ Add album</button>`) +
+    `<div class="stats">
+       <div class="stat"><b>${stats.totalAlbums}</b><span>albums</span></div>
+       <div class="stat"><b>${avg}</b><span>average rating</span></div>
+       <div class="stat"><b>${esc(artist.genre || '—')}</b><span>genre</span></div>
+       <div class="stat"><b>${esc(artist.country || '—')}</b><span>country</span></div>
+     </div>` +
+    (albums.length ? `<div class="grid">${albums.map((al) => `
+      <div class="card">
+        <h3>${esc(al.title)}</h3>
+        <div class="meta">${al.releaseYear || '—'}</div>
+        <span class="badge">${al.rating != null ? '★ ' + Number(al.rating).toFixed(1) : 'not rated'}</span>
+        <span class="badge">${(al.tracks || []).length} track(s)</span>
+        <div class="actions">
+          <button class="btn primary" data-act="open-album" data-id="${al.id}">Tracks</button>
+          <button class="btn" data-act="collect" data-id="${al.id}">♥ Add to my collection</button>
+          <button class="btn" data-act="edit-album" data-id="${al.id}">Edit</button>
+          <button class="btn danger" data-act="del-album" data-id="${al.id}">Delete</button>
+        </div>
+      </div>`).join('')}</div>`
+    : '<div class="empty">This artist has no albums yet.</div>');
+}
+
+async function showTracks(albumId) {
+  const [album, tracks] = await Promise.all([
+    api(`/albums/${albumId}`),
+    api(`/albums/${albumId}/tracks`),       // ruta imbricata
+  ]);
+  items.album[album.id] = album;
+  remember('track', tracks);
+  const artist = album.artist;
+  crumbs([
+    { label: 'Artists', act: 'home' },
+    { label: artist.name, act: 'open-artist', id: artist.id },
+    { label: album.title },
+  ]);
+  const total = tracks.reduce((s, t) => s + t.durationSeconds, 0);
+  app.innerHTML = head(album.title, `<button class="btn primary" data-act="add-track" data-id="${album.id}">+ Add track</button>`) +
+    `<div class="stats">
+       <div class="stat"><b>${album.rating != null ? Number(album.rating).toFixed(1) : '—'}</b><span>rating</span></div>
+       <div class="stat"><b>${album.releaseYear || '—'}</b><span>year</span></div>
+       <div class="stat"><b>${tracks.length}</b><span>tracks</span></div>
+       <div class="stat"><b>${fmtDuration(total)}</b><span>total length</span></div>
+     </div>` +
+    (tracks.length ? `<table>
+      <tr><th>#</th><th>Title</th><th>Length</th><th></th></tr>
+      ${tracks.map((t) => `<tr>
+        <td>${t.trackNumber ?? '—'}</td><td>${esc(t.title)}</td><td>${fmtDuration(t.durationSeconds)}</td>
+        <td style="text-align:right">
+          <button class="btn" data-act="edit-track" data-id="${t.id}">Edit</button>
+          <button class="btn danger" data-act="del-track" data-id="${t.id}">Delete</button>
+        </td></tr>`).join('')}
+    </table>` : '<div class="empty">This album has no tracks yet.</div>');
+}
+
+async function showTop() {
+  crumbs([{ label: 'Artists', act: 'home' }, { label: 'Top rated albums' }]);
+  const albums = await api('/albums/top-rated?limit=10');
+  app.innerHTML = head('Top rated albums') +
+    (albums.length ? albums.map((a, i) => `
+      <div class="list-item">
+        <b>${i + 1}.</b>
+        <div class="grow"><b>${esc(a.title)}</b><div class="meta" style="margin:0">${esc(a.artist ? a.artist.name : '')}</div></div>
+        <span class="badge">★ ${a.rating != null ? Number(a.rating).toFixed(1) : '—'}</span>
+        <button class="btn" data-act="open-album" data-id="${a.id}">Tracks</button>
+        <button class="btn" data-act="collect" data-id="${a.id}">♥ Add</button>
+      </div>`).join('')
+    : '<div class="empty">No rated albums yet.</div>');
+}
+
+async function showSearch(q) {
+  crumbs([{ label: 'Artists', act: 'home' }, { label: 'Search: ' + q }]);
+  const enc = encodeURIComponent(q);
+  const [artists, albums, tracks] = await Promise.all([
+    api(`/artists/search?q=${enc}`),
+    api(`/albums/search?q=${enc}`),
+    api(`/tracks/search?q=${enc}`),
+  ]);
+  const section = (title, list, render) =>
+    `<div class="section-title">${title} (${list.length})</div>` +
+    (list.length ? list.map(render).join('') : '<div class="meta">Nothing found</div>');
+  app.innerHTML = head('Search results') +
+    section('Artists', artists, (a) => `<div class="list-item"><div class="grow"><b>${esc(a.name)}</b></div>
+      <button class="btn" data-act="open-artist" data-id="${a.id}">Open</button></div>`) +
+    section('Albums', albums, (a) => `<div class="list-item"><div class="grow"><b>${esc(a.title)}</b>
+      <div class="meta" style="margin:0">${esc(a.artist ? a.artist.name : '')}</div></div>
+      <button class="btn" data-act="open-album" data-id="${a.id}">Tracks</button></div>`) +
+    section('Tracks', tracks, (t) => `<div class="list-item"><div class="grow"><b>${esc(t.title)}</b>
+      <div class="meta" style="margin:0">${esc(t.album ? t.album.title : '')}</div></div>
+      <button class="btn" data-act="open-album" data-id="${t.albumId}">Album</button></div>`);
+}
+
+// ---------- personal collection (cere utilizator logat) ----------
+function requireLogin() {
+  if (session()) return true;
+  toast('Please log in first', true);
+  loginForm();
+  return false;
+}
+
+async function showCollection() {
+  if (!requireLogin()) return;
+  crumbs([{ label: 'Artists', act: 'home' }, { label: 'My collection' }]);
+  const [list, stats] = await Promise.all([api('/collection'), api('/collection/stats')]);
+  items.collection = {};
+  list.forEach((x) => (items.collection[x.albumId] = x));
+  const avg = stats.averageRating != null ? Number(stats.averageRating).toFixed(1) : '—';
+  app.innerHTML = head('My collection') +
+    `<div class="stats">
+       <div class="stat"><b>${stats.totalAlbums}</b><span>albums</span></div>
+       <div class="stat"><b>${stats.ratedAlbums}</b><span>rated by me</span></div>
+       <div class="stat"><b>${avg}</b><span>my average rating</span></div>
+     </div>` +
+    (list.length ? `<div class="grid">${list.map((x) => `
+      <div class="card">
+        <h3>${esc(x.album.title)}</h3>
+        <div class="meta">${esc(x.album.artist ? x.album.artist.name : '')} · ${x.album.releaseYear || '—'}</div>
+        <span class="badge">${x.rating != null ? 'my rating ★ ' + Number(x.rating).toFixed(1) : 'not rated by me'}</span>
+        <span class="badge">catalog ★ ${x.album.rating != null ? Number(x.album.rating).toFixed(1) : '—'}</span>
+        <div class="actions">
+          <button class="btn primary" data-act="open-album" data-id="${x.albumId}">Tracks</button>
+          <button class="btn" data-act="rate" data-id="${x.albumId}">Rate</button>
+          <button class="btn danger" data-act="uncollect" data-id="${x.albumId}">Remove</button>
+        </div>
+      </div>`).join('')}</div>`
+    : '<div class="empty">Your collection is empty. Open an artist and click “♥ Add to my collection” on an album.</div>');
+}
+
+async function addToCollection(albumId) {
+  if (!requireLogin()) return;
+  await api('/collection', 'POST', { albumId: Number(albumId) });
+  toast('Added to your collection');
+}
+
+function rateForm(albumId) {
+  const item = items.collection[albumId];
+  openForm('My rating', [
+    { name: 'rating', label: 'Rating (1 – 10)', type: 'number', step: '0.1', min: 1, max: 10, required: true, value: item?.rating },
+  ], async (raw) => {
+    await api(`/collection/${albumId}`, 'PUT', { rating: Number(raw.rating) });
+    toast('Saved');
+    showCollection();
+  });
+}
+
+// ---------- forms (create / edit) ----------
+function artistForm(existing) {
+  openForm(existing ? 'Edit artist' : 'New artist', [
+    { name: 'name', label: 'Name', required: true, value: existing?.name },
+    { name: 'genre', label: 'Genre', value: existing?.genre },
+    { name: 'country', label: 'Country', value: existing?.country },
+  ], async (raw) => {
+    const body = clean(raw);
+    if (existing) await api(`/artists/${existing.id}`, 'PUT', body);
+    else await api('/artists', 'POST', body);
+    toast('Saved');
+    showArtists();
+  });
+}
+
+function albumForm(artistId, existing) {
+  openForm(existing ? 'Edit album' : 'New album', [
+    { name: 'title', label: 'Title', required: true, value: existing?.title },
+    { name: 'releaseYear', label: 'Release year', type: 'number', value: existing?.releaseYear, min: 1900, max: 2100 },
+    { name: 'rating', label: 'Rating (1 – 10)', type: 'number', step: '0.1', min: 1, max: 10, value: existing?.rating },
+  ], async (raw) => {
+    const body = clean(raw, ['releaseYear', 'rating']);
+    if (existing) await api(`/albums/${existing.id}`, 'PUT', body);
+    else await api('/albums', 'POST', { ...body, artistId: Number(artistId) });
+    toast('Saved');
+    showAlbums(artistId);
+  });
+}
+
+function trackForm(albumId, existing) {
+  openForm(existing ? 'Edit track' : 'New track', [
+    { name: 'title', label: 'Title', required: true, value: existing?.title },
+    { name: 'durationSeconds', label: 'Length (m:ss or seconds)', required: true,
+      value: existing ? fmtDuration(existing.durationSeconds) : '', placeholder: '3:45' },
+    { name: 'trackNumber', label: 'Track number', type: 'number', min: 1, value: existing?.trackNumber },
+  ], async (raw) => {
+    raw.durationSeconds = parseDuration(raw.durationSeconds);
+    if (!(raw.durationSeconds >= 1)) throw new Error('Invalid length');
+    const body = clean(raw, ['durationSeconds', 'trackNumber']);
+    if (existing) await api(`/tracks/${existing.id}`, 'PUT', body);
+    else await api('/tracks', 'POST', { ...body, albumId: Number(albumId) });
+    toast('Saved');
+    showTracks(albumId);
+  });
+}
+
+// ---------- events (un singur listener pentru toate butoanele) ----------
+let currentArtistId = null;
+let currentAlbumId = null;
+
+document.addEventListener('click', async (e) => {
+  const el = e.target.closest('[data-act]');
+  if (!el) return;
+  const act = el.dataset.act;
+  const id = el.dataset.id;
+  try {
+    switch (act) {
+      case 'home': currentArtistId = currentAlbumId = null; return showArtists();
+      case 'top': return showTop();
+      case 'login': return loginForm();
+      case 'register': return registerForm();
+      case 'collection': return showCollection();
+      case 'collect': return addToCollection(id);
+      case 'rate': return rateForm(id);
+      case 'uncollect':
+        if (!confirm('Remove this album from your collection?')) return;
+        await api(`/collection/${id}`, 'DELETE'); toast('Removed'); return showCollection();
+      case 'logout': setToken(null); toast('Logged out'); return showArtists();
+      case 'open-artist': currentArtistId = id; return showAlbums(id);
+      case 'open-album': currentAlbumId = id; return showTracks(id);
+      case 'add-artist': return artistForm();
+      case 'edit-artist': return artistForm(items.artist[id]);
+      case 'add-album': return albumForm(id);
+      case 'edit-album': return albumForm(items.album[id].artistId, items.album[id]);
+      case 'add-track': return trackForm(id);
+      case 'edit-track': return trackForm(items.track[id].albumId, items.track[id]);
+      case 'del-artist':
+        if (!confirm('Delete this artist? All their albums and tracks will be deleted too.')) return;
+        await api(`/artists/${id}`, 'DELETE'); toast('Deleted'); return showArtists();
+      case 'del-album': {
+        if (!confirm('Delete this album? Its tracks will be deleted too.')) return;
+        const artistId = items.album[id].artistId;
+        await api(`/albums/${id}`, 'DELETE'); toast('Deleted'); return showAlbums(artistId);
+      }
+      case 'del-track': {
+        if (!confirm('Delete this track?')) return;
+        const albumId = items.track[id].albumId;
+        await api(`/tracks/${id}`, 'DELETE'); toast('Deleted'); return showTracks(albumId);
+      }
+    }
+  } catch (err) {
+    toast(err.message, true);
+  }
+});
+
+document.getElementById('search').addEventListener('keydown', (e) => {
+  if (e.key !== 'Enter') return;
+  const q = e.target.value.trim();
+  (q ? showSearch(q) : showArtists()).catch((err) => toast(err.message, true));
+});
+
+renderAuth();
+showArtists().catch((err) => {
+  app.innerHTML = '<div class="empty">Cannot reach the API. Is the server running?</div>';
+  toast(err.message, true);
+});
+</script>
+</body>
+</html>
